@@ -1,0 +1,1754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Blade Tower</title>
+<style>
+:root {
+  --bg: #13161f;
+  --surface: #1c212e;
+  --surface-light: #262d3d;
+  --border: #323b4f;
+  --accent: #ff6b35;
+  --accent-dark: #c84617;
+  --teal: #2ec4b6;
+  --gold: #ffbe0b;
+  --red: #ef476f;
+  --text: #f4f5f7;
+  --muted: #8d99ae;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%; overflow: hidden;
+  background: var(--bg); color: var(--text);
+  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  touch-action: none; -webkit-user-select: none; user-select: none;
+}
+
+.app {
+  position: fixed; inset: 0;
+  display: flex; flex-direction: column;
+}
+
+.stage {
+  position: relative; flex: 1; min-height: 0; overflow: hidden;
+}
+
+canvas {
+  display: block; width: 100%; height: 100%;
+  touch-action: none;
+}
+
+/* Progress strip */
+.climb-track {
+  position: absolute; top: 0; left: 0; right: 0; height: 5px;
+  background: rgba(0, 0, 0, 0.45); z-index: 12;
+}
+.climb-fill {
+  height: 100%; width: 0%;
+  background: linear-gradient(90deg, var(--accent), var(--gold));
+  transition: width 0.1s linear;
+}
+
+/* Top HUD */
+.hud {
+  position: absolute; top: 12px; left: 12px; right: 12px;
+  display: flex; justify-content: space-between; align-items: flex-start;
+  pointer-events: none; z-index: 10;
+}
+.hud.hidden { display: none; }
+
+.hud-col {
+  display: flex; flex-direction: column; gap: 6px;
+}
+
+.tag {
+  background: rgba(28, 33, 46, 0.88);
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  padding: 6px 11px;
+  font-size: 13px; font-weight: 800;
+  display: inline-flex; align-items: center; gap: 7px;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
+}
+
+.hearts { display: flex; gap: 3px; font-size: 15px; }
+.heart { color: var(--red); transition: transform 0.2s; }
+.heart.dead { color: #3a4256; transform: scale(0.8); }
+
+.knives-hud { display: flex; gap: 3px; align-items: center; }
+.knife-pip {
+  width: 6px; height: 15px;
+  background: #3a4256;
+  clip-path: polygon(50% 0%, 100% 35%, 80% 100%, 20% 100%, 0% 35%);
+  transition: background 0.15s, transform 0.15s;
+}
+.knife-pip.active {
+  background: var(--teal);
+  transform: scale(1.1);
+}
+
+.shield-dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: #a855f7; display: none;
+}
+.shield-dot.on { display: inline-block; }
+
+.hud-actions {
+  display: flex; gap: 6px; pointer-events: auto;
+}
+.mini-btn {
+  width: 38px; height: 38px;
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  font-weight: 900; font-size: 14px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(0,0,0,0.35);
+}
+.mini-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,0.35); }
+
+/* Toast Hint */
+.toast {
+  position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+  background: rgba(28, 33, 46, 0.92);
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  padding: 5px 14px;
+  font-size: 12px; font-weight: 800; color: var(--text);
+  white-space: nowrap; pointer-events: none; z-index: 9;
+}
+.toast.hidden { display: none; }
+.toast.danger { border-color: var(--red); background: #4a1525; color: #ffd6e0; }
+
+/* Screens (Home, Shop, Rank, Pause, Over) */
+.screen {
+  position: absolute; inset: 0;
+  background: rgba(19, 22, 31, 0.88);
+  backdrop-filter: blur(8px);
+  display: flex; flex-direction: column;
+  justify-content: center; align-items: center;
+  padding: 18px; z-index: 20;
+}
+.screen.hidden { display: none; }
+
+.panel {
+  width: 100%; max-width: 390px;
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: 20px;
+  padding: 22px 18px;
+  box-shadow: 0 10px 0 rgba(0, 0, 0, 0.4);
+  display: flex; flex-direction: column; align-items: center; gap: 14px;
+  text-align: center;
+}
+
+.kicker {
+  font-size: 11px; font-weight: 900; letter-spacing: 1.5px;
+  text-transform: uppercase; color: var(--accent);
+}
+
+.game-title {
+  font-size: 32px; font-weight: 900; letter-spacing: -0.5px;
+  color: var(--text);
+  text-shadow: 0 3px 0 rgba(0,0,0,0.45);
+}
+
+.subtext {
+  font-size: 13.5px; line-height: 1.5; color: var(--muted);
+}
+
+.summary-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%;
+}
+.sum-card {
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  border-radius: 12px; padding: 10px 6px;
+}
+.sum-num { font-size: 17px; font-weight: 900; }
+.sum-lbl { font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; margin-top: 2px; }
+
+/* Tactile Arcade Buttons */
+.btn-stack { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.btn-row { display: flex; gap: 10px; width: 100%; }
+
+.arcade-btn {
+  flex: 1; border: none; border-radius: 14px;
+  padding: 14px 16px;
+  font: 900 15px inherit;
+  cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  transition: transform 0.06s;
+}
+.arcade-btn:active { transform: translateY(3px); }
+
+.btn-play {
+  background: var(--accent); color: #fff;
+  box-shadow: 0 4px 0 var(--accent-dark);
+}
+.btn-play:active { box-shadow: 0 1px 0 var(--accent-dark); }
+
+.btn-alt {
+  background: var(--surface-light); color: var(--text);
+  border: 2px solid var(--border);
+  box-shadow: 0 4px 0 #141822;
+}
+.btn-alt:active { box-shadow: 0 1px 0 #141822; }
+
+/* Shop Grid */
+.shop-list {
+  display: grid; grid-template-columns: repeat(2, 1fr);
+  gap: 10px; width: 100%; max-height: 50vh; overflow-y: auto;
+  padding: 2px;
+}
+.skin-item {
+  background: var(--bg);
+  border: 2px solid var(--border);
+  border-radius: 14px; padding: 12px 8px;
+  display: flex; flex-direction: column; align-items: center; gap: 7px;
+  cursor: pointer;
+}
+.skin-item.selected {
+  border-color: var(--teal);
+  background: rgba(46, 196, 182, 0.1);
+}
+.box-swatch {
+  width: 34px; height: 34px; border-radius: 6px;
+  display: flex; align-items: center; justify-content: center;
+  border: 2px solid rgba(255,255,255,0.2);
+}
+.box-band {
+  width: 22px; height: 8px; border-radius: 2px;
+  display: flex; align-items: center; justify-content: center;
+}
+.box-pupil { width: 14px; height: 4px; border-radius: 1px; }
+.skin-title { font-size: 13px; font-weight: 800; }
+.skin-tag {
+  font-size: 11px; font-weight: 900; padding: 3px 10px;
+  border-radius: 8px; background: var(--surface);
+}
+.skin-tag.owned { color: var(--teal); }
+.skin-tag.buy { color: var(--gold); }
+.skin-tag.locked { color: var(--muted); }
+
+/* Rank Board Table */
+.rank-list {
+  width: 100%; display: flex; flex-direction: column; gap: 6px;
+  max-height: 50vh; overflow-y: auto;
+}
+.rank-row {
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  border-radius: 12px; padding: 9px 12px;
+  font-size: 13px; font-weight: 800;
+}
+.rank-row.you {
+  border-color: var(--gold);
+  background: rgba(255, 190, 11, 0.12);
+}
+.rank-pos {
+  width: 26px; height: 26px; border-radius: 8px;
+  background: var(--surface-light);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 900;
+}
+.rank-row.top1 .rank-pos { background: var(--gold); color: #1a1400; }
+.rank-row.top2 .rank-pos { background: #cbd5e1; color: #0f172a; }
+.rank-row.top3 .rank-pos { background: #d97706; color: #fff; }
+
+/* Bottom Touch Pad (Gameplay only) */
+.pad {
+  display: flex; gap: 8px; padding: 10px 10px 14px;
+  background: var(--surface);
+  border-top: 2px solid var(--border);
+  flex-shrink: 0;
+}
+.pad.hidden { display: none; }
+
+.pad-btn {
+  height: 58px; border-radius: 14px;
+  border: 2px solid var(--border);
+  font: 900 15px inherit;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  transition: transform 0.05s;
+}
+.pad-btn:active, .pad-btn.pressed { transform: translateY(3px); }
+
+.pad-dir {
+  flex: 1; background: var(--surface-light); color: var(--text);
+  box-shadow: 0 4px 0 #12151e;
+}
+.pad-dir:active, .pad-dir.pressed { box-shadow: 0 1px 0 #12151e; }
+
+.pad-throw {
+  flex: 1.3;
+  background: var(--teal); color: #062825;
+  border-color: #239b90;
+  box-shadow: 0 4px 0 #19726a;
+}
+.pad-throw:active { box-shadow: 0 1px 0 #19726a; }
+.pad-throw.empty {
+  background: #232938; color: #5c677d;
+  border-color: #2e364a; box-shadow: 0 4px 0 #141822;
+}
+
+.pad-hook {
+  flex: 1.8;
+  background: var(--accent); color: #fff;
+  border-color: #d95322;
+  box-shadow: 0 4px 0 var(--accent-dark);
+}
+.pad-hook:active { box-shadow: 0 1px 0 var(--accent-dark); }
+.pad-hook.reeling {
+  background: var(--red); border-color: #c93256;
+  box-shadow: 0 4px 0 #9e1f3e;
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage">
+    <div class="climb-track"><div class="climb-fill" id="progressBar"></div></div>
+    <canvas id="game" tabindex="0"></canvas>
+
+    <!-- In-Game HUD -->
+    <div class="hud hidden" id="hud">
+      <div class="hud-col">
+        <div class="tag">
+          <div class="hearts" id="hearts">
+            <span class="heart">♥</span>
+            <span class="heart">♥</span>
+            <span class="heart">♥</span>
+          </div>
+          <span style="color:var(--border)">|</span>
+          <div class="knives-hud" id="knivesHud" title="Knives">
+            <div class="knife-pip"></div>
+            <div class="knife-pip"></div>
+            <div class="knife-pip"></div>
+            <div class="knife-pip"></div>
+            <div class="knife-pip"></div>
+          </div>
+          <span class="shield-dot" id="shieldDot"></span>
+        </div>
+        <div class="tag" style="color:var(--gold); align-self:flex-start;">
+          <span>●</span><span id="orbsHud">0</span>
+          <span style="color:var(--border)">|</span>
+          <span style="color:var(--text)" id="heightHud">0 m</span>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button class="mini-btn" id="soundBtn" title="Toggle Sound">🔊</button>
+        <button class="mini-btn" id="pauseBtn" title="Pause">❚❚</button>
+      </div>
+    </div>
+
+    <div class="toast hidden" id="toast">Swing across the shaft & collect knives!</div>
+
+    <!-- Main / Pause / Game Over Screen -->
+    <div class="screen" id="mainScreen">
+      <div class="panel">
+        <span class="kicker" id="screenKicker">VERTICAL ARCADE</span>
+        <h1 class="game-title" id="screenTitle">BLADE TOWER</h1>
+        <p class="subtext" id="screenDesc">
+          Explore a <b>massive 2D shaft</b>, pick up <b>throwing knives</b> to take down patrol drones, and climb to the top of the Rank Board!
+        </p>
+
+        <div class="summary-grid">
+          <div class="sum-card">
+            <div class="sum-num" style="color:var(--gold)" id="statOrbs">0</div>
+            <div class="sum-lbl">Orbs</div>
+          </div>
+          <div class="sum-card">
+            <div class="sum-num" style="color:var(--teal)" id="statBest">0 m</div>
+            <div class="sum-lbl">Best Climb</div>
+          </div>
+          <div class="sum-card">
+            <div class="sum-num" style="color:var(--accent)" id="statRank">#--</div>
+            <div class="sum-lbl">World Rank</div>
+          </div>
+        </div>
+
+        <div class="btn-stack">
+          <button class="arcade-btn btn-play" id="primaryBtn">PLAY NOW</button>
+          <div class="btn-row" id="secondaryRow">
+            <button class="arcade-btn btn-alt" id="shopBtn">🎨 Skins</button>
+            <button class="arcade-btn btn-alt" id="rankBtn">🏆 Rank Board</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Skin Shop Screen -->
+    <div class="screen hidden" id="shopScreen">
+      <div class="panel">
+        <div style="display:flex; justify-content:space-between; width:100%; align-items:center;">
+          <span class="kicker">WARDROBE</span>
+          <span class="tag" style="padding:4px 10px; color:var(--gold);">● <span id="shopOrbs">0</span></span>
+        </div>
+        <h2 style="font-size:22px; font-weight:900;">BOX SKINS</h2>
+        <div class="shop-list" id="shopList"></div>
+        <button class="arcade-btn btn-alt" id="closeShopBtn" style="width:100%;">BACK</button>
+      </div>
+    </div>
+
+    <!-- Rank Board Screen -->
+    <div class="screen hidden" id="rankScreen">
+      <div class="panel">
+        <span class="kicker">LEADERBOARD</span>
+        <h2 style="font-size:22px; font-weight:900;">TOP CLIMBERS</h2>
+        <div class="rank-list" id="rankList"></div>
+        <button class="arcade-btn btn-alt" id="closeRankBtn" style="width:100%;">BACK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Gameplay Pad -->
+  <div class="pad hidden" id="pad">
+    <button class="pad-btn pad-dir" id="leftBtn">◀</button>
+    <button class="pad-btn pad-throw empty" id="throwBtn">🗡️ THROW</button>
+    <button class="pad-btn pad-hook" id="hookBtn">HOOK</button>
+    <button class="pad-btn pad-dir" id="rightBtn">▶</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+const $ = id => document.getElementById(id);
+const canvas = $("game");
+const ctx = canvas.getContext("2d");
+
+/* --- WEB AUDIO SOUND ENGINE (Zero external files, crisp arcade SFX) --- */
+let audioCtx = null;
+let soundOn = true;
+
+function playTone(freq, endFreq, duration, type = "triangle", vol = 0.14) {
+  if (!soundOn) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), audioCtx.currentTime + duration);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  } catch (e) {}
+}
+
+const sfx = {
+  hook: () => playTone(320, 680, 0.09, "sine", 0.14),
+  orb: () => playTone(740, 1180, 0.11, "sine", 0.12),
+  knifePickup: () => { playTone(520, 920, 0.08, "triangle", 0.15); },
+  throwKnife: () => playTone(600, 190, 0.12, "sawtooth", 0.11),
+  droneKill: () => {
+    playTone(180, 45, 0.25, "sawtooth", 0.2);
+    playTone(540, 980, 0.16, "triangle", 0.14);
+  },
+  powerup: () => playTone(440, 880, 0.18, "triangle", 0.15),
+  hurt: () => playTone(160, 55, 0.28, "sawtooth", 0.22),
+  win: () => {
+    playTone(440, 554, 0.12, "triangle", 0.15);
+    setTimeout(() => playTone(554, 659, 0.12, "triangle", 0.15), 110);
+    setTimeout(() => playTone(659, 880, 0.25, "triangle", 0.18), 220);
+  }
+};
+
+$("soundBtn").onclick = () => {
+  soundOn = !soundOn;
+  $("soundBtn").textContent = soundOn ? "🔊" : "🔇";
+};
+
+/* --- BOX SKINS & SAVE DATA --- */
+const SKINS = [
+  { id: "rookie",  name: "Scrapper",     price: 0,   body: "#f4f5f7", band: "#1c212e", eye: "#ff6b35", rope: "#ff6b35" },
+  { id: "jade",    name: "Jade Ninja",   price: 20,  body: "#2ec4b6", band: "#0b3b36", eye: "#ffffff", rope: "#2ec4b6" },
+  { id: "gold",    name: "Bullion",      price: 40,  body: "#ffbe0b", band: "#422c00", eye: "#fff3b0", rope: "#ffbe0b" },
+  { id: "crimson", name: "Ronin Red",    price: 65,  body: "#ef476f", band: "#3b0918", eye: "#ffd6e0", rope: "#ef476f" },
+  { id: "cobalt",  name: "Cobalt Ops",   price: 95,  body: "#3a86ff", band: "#0d254c", eye: "#bde0fe", rope: "#3a86ff" },
+  { id: "obsidian",name: "Shadow Blade", price: 140, body: "#2b2d42", band: "#0f1018", eye: "#ffbe0b", rope: "#ffbe0b" }
+];
+
+const RIVALS = [
+  { name: "Kaito_99", height: 580, kills: 14 },
+  { name: "Valkyrie", height: 490, kills: 11 },
+  { name: "BladeRunner", height: 410, kills: 9 },
+  { name: "DashKing", height: 320, kills: 7 },
+  { name: "SkyHopper", height: 240, kills: 5 },
+  { name: "RookieBox", height: 140, kills: 2 },
+  { name: "ClumsyBot", height: 65,  kills: 0 }
+];
+
+let save = {
+  orbs: 0,
+  bestHeight: 0,
+  totalKills: 0,
+  unlocked: ["rookie"],
+  equipped: "rookie"
+};
+
+try {
+  const raw = localStorage.getItem("blade_tower_save_v1");
+  if (raw) save = { ...save, ...JSON.parse(raw) };
+} catch (e) {}
+
+function persist() {
+  try { localStorage.setItem("blade_tower_save_v1", JSON.stringify(save)); } catch (e) {}
+}
+
+function getSkin() {
+  return SKINS.find(s => s.id === save.equipped) || SKINS[0];
+}
+
+/* --- SUPER LARGE MAP DIMENSIONS --- */
+let W = 480, H = 600;
+const WORLD_W = 1400;      // Super wide 2D shaft!
+const START_Y = 500;
+const FINISH_Y = -5500;    // 600 meters tall!
+const REACH = 310;
+const MAX_LIVES = 3;
+const MAX_KNIVES = 5;
+
+let state = "ready";
+let player, rope = null;
+let anchors = [], orbs = [], powerups = [], knifePickups = [];
+let turrets = [], bullets = [], flamers = [];
+let thrownKnives = [], particles = [], floaters = [];
+
+let camX = 0, camY = 0;
+let lava = 740, elapsed = 0, runOrbs = 0, runKills = 0;
+let highest = START_Y, toastText = "", toastTime = 0;
+let shakeTime = 0, shakeMag = 0, hitStop = 0;
+
+let surgeTimer = 0, surgeActive = false;
+const SURGE_INTERVAL = 12, SURGE_DURATION = 2.0;
+
+let lavaSlowTimer = 0;
+let shield = 0;
+let lives = MAX_LIVES;
+let knives = 2; // Start with 2 knives so player can test throwing right away!
+let invulnTimer = 0;
+
+const keyboard = new Set();
+const leftTouches = new Set();
+const rightTouches = new Set();
+
+function resize() {
+  const stage = canvas.parentElement;
+  const dpr = window.devicePixelRatio || 1;
+  const rect = stage.getBoundingClientRect();
+  W = rect.width; H = rect.height;
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener("resize", resize);
+window.addEventListener("orientationchange", resize);
+
+function setGameUIVisible(show) {
+  $("hud").classList.toggle("hidden", !show);
+  $("toast").classList.toggle("hidden", !show);
+  $("pad").classList.toggle("hidden", !show);
+  requestAnimationFrame(resize);
+}
+
+function clearInput() {
+  keyboard.clear(); leftTouches.clear(); rightTouches.clear();
+  $("leftBtn").classList.remove("pressed");
+  $("rightBtn").classList.remove("pressed");
+}
+
+function rand(min, max) { return min + Math.random() * (max - min); }
+
+function addFloater(x, y, text, color) {
+  floaters.push({ x, y, text, color, life: 0.9 });
+}
+
+function shake(dur, mag) {
+  shakeTime = Math.max(shakeTime, dur);
+  shakeMag = Math.max(shakeMag, mag);
+}
+
+/* --- RANK BOARD & SHOP --- */
+function getLeaderboard() {
+  const list = RIVALS.map(r => ({ ...r, isYou: false }));
+  list.push({
+    name: "YOU",
+    height: save.bestHeight,
+    kills: save.totalKills,
+    isYou: true
+  });
+  list.sort((a, b) => b.height - a.height);
+  return list;
+}
+
+function getPlayerRank() {
+  const board = getLeaderboard();
+  return board.findIndex(r => r.isYou) + 1;
+}
+
+function updateSummaryStats() {
+  $("statOrbs").textContent = save.orbs;
+  $("statBest").textContent = save.bestHeight + " m";
+  $("statRank").textContent = "#" + getPlayerRank();
+}
+
+function renderRankBoard() {
+  const list = getLeaderboard();
+  const container = $("rankList");
+  container.innerHTML = "";
+  list.forEach((entry, i) => {
+    const pos = i + 1;
+    const row = document.createElement("div");
+    row.className = "rank-row" +
+      (entry.isYou ? " you" : "") +
+      (pos === 1 ? " top1" : pos === 2 ? " top2" : pos === 3 ? " top3" : "");
+    row.innerHTML = `
+      <div style="display:flex; align-items:center; gap:10px;">
+        <div class="rank-pos">${pos}</div>
+        <div>
+          <div>${entry.name} ${entry.isYou ? "★" : ""}</div>
+          <div style="font-size:11px; color:var(--muted);">🗡️ ${entry.kills} Drone Kills</div>
+        </div>
+      </div>
+      <div style="color:var(--teal); font-size:15px;">${entry.height} m</div>
+    `;
+    container.appendChild(row);
+  });
+}
+
+function renderShop() {
+  $("shopOrbs").textContent = save.orbs;
+  const list = $("shopList");
+  list.innerHTML = "";
+  for (const s of SKINS) {
+    const owned = save.unlocked.includes(s.id);
+    const equipped = save.equipped === s.id;
+    const canBuy = save.orbs >= s.price;
+
+    const card = document.createElement("div");
+    card.className = "skin-item" + (equipped ? " selected" : "");
+    const label = equipped ? "EQUIPPED" : owned ? "SELECT" : `● ${s.price}`;
+    const cls = owned ? "owned" : canBuy ? "buy" : "locked";
+
+    card.innerHTML = `
+      <div class="box-swatch" style="background:${s.body};">
+        <div class="box-band" style="background:${s.band};">
+          <div class="box-pupil" style="background:${s.eye};"></div>
+        </div>
+      </div>
+      <div class="skin-title">${s.name}</div>
+      <div class="skin-tag ${cls}">${label}</div>
+    `;
+
+    card.onclick = () => {
+      if (owned) {
+        save.equipped = s.id;
+        persist();
+        renderShop();
+      } else if (canBuy) {
+        save.orbs -= s.price;
+        save.unlocked.push(s.id);
+        save.equipped = s.id;
+        sfx.powerup();
+        persist();
+        renderShop();
+      }
+    };
+    list.appendChild(card);
+  }
+}
+
+$("shopBtn").onclick = () => { renderShop(); $("shopScreen").classList.remove("hidden"); };
+$("closeShopBtn").onclick = () => { $("shopScreen").classList.add("hidden"); updateSummaryStats(); };
+$("rankBtn").onclick = () => { renderRankBoard(); $("rankScreen").classList.remove("hidden"); };
+$("closeRankBtn").onclick = () => { $("rankScreen").classList.add("hidden"); };
+
+function showMainScreen(kicker, title, desc, btnLabel, action, showSecondary = true) {
+  setGameUIVisible(false);
+  $("screenKicker").textContent = kicker;
+  $("screenTitle").textContent = title;
+  $("screenDesc").innerHTML = desc;
+  $("primaryBtn").textContent = btnLabel;
+  $("primaryBtn").onclick = action;
+  $("secondaryRow").style.display = showSecondary ? "flex" : "none";
+  updateSummaryStats();
+  $("mainScreen").classList.remove("hidden");
+}
+
+/* --- LARGE MAP GENERATION --- */
+function generateMap() {
+  anchors = []; orbs = []; powerups = []; knifePickups = [];
+  turrets = []; bullets = []; flamers = [];
+
+  // Main climbing spine + side exploration branches across 1400px width
+  let x = WORLD_W / 2;
+  let y = 330;
+  let row = 0;
+
+  while (y > FINISH_Y - 100) {
+    // Primary anchor along winding path
+    const uses = Math.floor(rand(3, 6));
+    anchors.push({ x, y, uses, maxUses: uses });
+
+    // Add 1 to 2 extra wide-shaft anchors so player can explore left/right
+    const extraCount = row % 2 === 0 ? 2 : 1;
+    for (let e = 0; e < extraCount; e++) {
+      const ex = rand(110, WORLD_W - 110);
+      if (Math.abs(ex - x) > 170) {
+        const eUses = Math.floor(rand(2, 5));
+        anchors.push({ x: ex, y: y + rand(-35, 35), uses: eUses, maxUses: eUses });
+      }
+    }
+
+    // Orbs along path & side pockets
+    orbs.push({ x: x + rand(-35, 35), y: y + 55, taken: false });
+    orbs.push({ x: rand(90, WORLD_W - 90), y: y - 30, taken: false });
+
+    // Knife Pickups (frequent so player always has ammo to fight drones)
+    if (row % 2 === 1) {
+      knifePickups.push({
+        x: rand(120, WORLD_W - 120),
+        y: y - rand(10, 50),
+        taken: false
+      });
+    }
+
+    // Powerups
+    if (row > 0 && row % 5 === 0) {
+      powerups.push({ x: rand(120, WORLD_W - 120), y: y - 40, type: "rope", taken: false });
+    }
+    if (row > 0 && row % 7 === 0) {
+      powerups.push({ x: rand(120, WORLD_W - 120), y: y - 40, type: "shield", taken: false });
+    }
+    if (row > 0 && row % 9 === 0) {
+      powerups.push({ x: rand(120, WORLD_W - 120), y: y - 40, type: "time", taken: false });
+    }
+
+    // Wall Flamethrowers on Left and Right outer walls
+    if (row >= 2 && row % 3 === 0) {
+      const side = Math.random() < 0.5 ? "left" : "right";
+      flamers.push({
+        side,
+        y: y - rand(15, 65),
+        timer: rand(0, 4.0),
+        cycle: 4.0,
+        length: 340
+      });
+    }
+
+    // Flying Patrol Drones across the large shaft
+    if (row >= 2 && row % 3 === 0) {
+      const patrolCenter = rand(220, WORLD_W - 220);
+      turrets.push({
+        x: patrolCenter,
+        y: y - 50,
+        minX: Math.max(70, patrolCenter - 240),
+        maxX: Math.min(WORLD_W - 70, patrolCenter + 240),
+        vx: (Math.random() < 0.5 ? 1 : -1) * rand(80, 130),
+        shootTimer: rand(0.6, 2.2),
+        shootInterval: 2.2,
+        alive: true
+      });
+    }
+
+    x = Math.max(140, Math.min(WORLD_W - 140, x + rand(-240, 240)));
+    y -= rand(125, 165);
+    row++;
+  }
+}
+
+function startGame() {
+  $("mainScreen").classList.add("hidden");
+  $("shopScreen").classList.add("hidden");
+  $("rankScreen").classList.add("hidden");
+  setGameUIVisible(true);
+  resize();
+  generateMap();
+
+  player = { x: WORLD_W / 2, y: START_Y, vx: 0, vy: 0, r: 14 };
+  rope = null;
+  thrownKnives = [];
+  particles = [];
+  floaters = [];
+
+  camX = player.x - W / 2;
+  camY = 0;
+  lava = 740;
+  elapsed = 0;
+  runOrbs = 0;
+  runKills = 0;
+  highest = START_Y;
+  toastText = "";
+  toastTime = 0;
+  surgeTimer = 0;
+  surgeActive = false;
+  lavaSlowTimer = 0;
+  shield = 0;
+  lives = MAX_LIVES;
+  knives = 2;
+  invulnTimer = 0;
+
+  clearInput();
+  state = "playing";
+  updateHud();
+}
+
+function candidateAnchor() {
+  if (!player) return null;
+  let best = null, bestScore = Infinity;
+  for (const a of anchors) {
+    if (a.uses <= 0) continue;
+    const dx = a.x - player.x;
+    const dy = a.y - player.y;
+    const dist = Math.hypot(dx, dy);
+    if (dy > -40 || dist > REACH) continue;
+    const score = dist + Math.abs(dx) * 0.12;
+    if (score < bestScore) { best = a; bestScore = score; }
+  }
+  return best;
+}
+
+function toggleHook() {
+  if (state !== "playing") return;
+  if (rope) { rope = null; return; }
+  const a = candidateAnchor();
+  if (!a) {
+    toastText = "No grapple point in range!";
+    toastTime = 1.1;
+    return;
+  }
+  a.uses -= 1;
+  rope = { anchor: a, length: Math.hypot(a.x - player.x, a.y - player.y) };
+  sfx.hook();
+  burst(a.x, a.y, getSkin().rope, 10);
+}
+
+function throwKnife() {
+  if (state !== "playing") return;
+  if (knives <= 0) {
+    toastText = "No knives! Pick up blades in the shaft";
+    toastTime = 1.2;
+    return;
+  }
+
+  knives -= 1;
+  sfx.throwKnife();
+
+  // Auto-aim at nearest living drone within 520px, otherwise throw straight up/angled
+  let target = null, bestDist = 520;
+  for (const t of turrets) {
+    if (!t.alive) continue;
+    const d = Math.hypot(t.x - player.x, t.y - player.y);
+    if (d < bestDist) { bestDist = d; target = t; }
+  }
+
+  let vx = player.vx * 0.4;
+  let vy = -680;
+  if (target) {
+    // Predict slight movement
+    const tx = target.x + target.vx * 0.18;
+    const ty = target.y;
+    const dx = tx - player.x;
+    const dy = ty - player.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    vx = (dx / dist) * 720;
+    vy = (dy / dist) * 720;
+  }
+
+  thrownKnives.push({
+    x: player.x,
+    y: player.y - 10,
+    vx, vy,
+    rot: 0,
+    life: 1.4
+  });
+  burst(player.x, player.y, "#2ec4b6", 6);
+}
+
+function burst(x, y, color, count = 16) {
+  for (let i = 0; i < count; i++) {
+    const ang = rand(0, Math.PI * 2);
+    const spd = rand(45, 190);
+    particles.push({
+      x, y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      life: 0.5,
+      color
+    });
+  }
+}
+
+function damagePlayer(reason, knockVx = 0, knockVy = -340) {
+  if (invulnTimer > 0) return false;
+
+  if (shield > 0) {
+    shield = 0;
+    rope = null;
+    player.vx = knockVx;
+    player.vy = knockVy;
+    invulnTimer = 1.0;
+    shake(0.22, 8);
+    sfx.hurt();
+    burst(player.x, player.y, "#a855f7", 24);
+    toastText = "Shield blocked the hit!";
+    toastTime = 1.6;
+    return false;
+  }
+
+  lives -= 1;
+  sfx.hurt();
+  if (lives > 0) {
+    rope = null;
+    player.vx = knockVx;
+    player.vy = knockVy;
+    invulnTimer = 1.5;
+    shake(0.28, 10);
+    burst(player.x, player.y, "#ef476f", 24);
+    toastText = `Hit! ${lives} ${lives === 1 ? "heart" : "hearts"} left`;
+    toastTime = 1.8;
+    return false;
+  }
+
+  shake(0.35, 13);
+  burst(player.x, player.y, "#ef476f", 32);
+  endRun(false, reason);
+  return true;
+}
+
+function endRun(won, reason) {
+  if (state !== "playing") return;
+  state = won ? "won" : "over";
+  clearInput();
+
+  const height = Math.max(0, Math.floor((START_Y - highest) / 10));
+  if (height > save.bestHeight) save.bestHeight = height;
+  if (won) {
+    save.orbs += 25;
+    sfx.win();
+  }
+  persist();
+
+  if (won) {
+    showMainScreen(
+      "SUMMIT REACHED",
+      "TOWER CLEARED!",
+      `You conquered the <b>${height} m</b> shaft in <b>${elapsed.toFixed(1)}s</b>, destroyed <b>${runKills} drones</b>, and earned a <b>+25 Orb</b> victory bonus!`,
+      "CLIMB AGAIN",
+      startGame,
+      true
+    );
+  } else {
+    showMainScreen(
+      "RUN COMPLETE",
+      "GAME OVER",
+      `${reason}<br>Climbed <b>${height} m</b> • Destroyed <b>${runKills} Drones</b> • Banked <b>+${runOrbs} Orbs</b>`,
+      "PLAY AGAIN",
+      startGame,
+      true
+    );
+  }
+}
+
+function togglePause() {
+  if (state === "playing") {
+    state = "paused";
+    clearInput();
+    showMainScreen("PAUSED", "GAME PAUSED", "Catch your breath. Everything is frozen.", "RESUME", togglePause, false);
+  } else if (state === "paused") {
+    state = "playing";
+    $("mainScreen").classList.add("hidden");
+    setGameUIVisible(true);
+  }
+}
+
+function updateHud() {
+  if (!player) return;
+  const height = Math.max(0, Math.floor((START_Y - highest) / 10));
+  const pct = Math.max(0, Math.min(100, Math.floor((START_Y - highest) / (START_Y - FINISH_Y) * 100)));
+
+  const heartNodes = $("hearts").children;
+  for (let i = 0; i < MAX_LIVES; i++) {
+    heartNodes[i].classList.toggle("dead", i >= lives);
+  }
+
+  const knifeNodes = $("knivesHud").children;
+  for (let i = 0; i < MAX_KNIVES; i++) {
+    knifeNodes[i].classList.toggle("active", i < knives);
+  }
+
+  $("shieldDot").classList.toggle("on", shield > 0);
+  $("orbsHud").textContent = save.orbs;
+  $("heightHud").textContent = height + " m";
+  $("progressBar").style.width = pct + "%";
+
+  const hookBtn = $("hookBtn");
+  hookBtn.classList.toggle("reeling", Boolean(rope));
+  hookBtn.textContent = rope ? "RELEASE" : "HOOK";
+
+  const throwBtn = $("throwBtn");
+  throwBtn.classList.toggle("empty", knives <= 0);
+  throwBtn.textContent = `🗡️ ${knives}`;
+
+  const toast = $("toast");
+  toast.classList.remove("danger");
+  if (toastTime > 0) {
+    toast.textContent = toastText;
+  } else if (surgeActive) {
+    toast.textContent = "🔥 LAVA SURGE — GET HIGHER!";
+    toast.classList.add("danger");
+  } else if (lavaSlowTimer > 0) {
+    toast.textContent = `❄️ Lava chilled (${lavaSlowTimer.toFixed(1)}s)`;
+  } else if (rope) {
+    toast.textContent = "Reeling in — release to fling!";
+  } else if (candidateAnchor()) {
+    toast.textContent = "Anchor locked — tap HOOK!";
+  } else {
+    toast.textContent = "Swing across the shaft & collect knives";
+  }
+}
+
+/* --- SIMULATION UPDATE --- */
+function update(dt) {
+  if (state === "paused") return;
+
+  if (hitStop > 0) {
+    hitStop -= dt;
+    return;
+  }
+
+  shakeTime = Math.max(0, shakeTime - dt);
+  for (const p of particles) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+  particles = particles.filter(p => p.life > 0);
+
+  for (const f of floaters) { f.life -= dt; f.y -= 35 * dt; }
+  floaters = floaters.filter(f => f.life > 0);
+
+  if (state !== "playing") return;
+
+  elapsed += dt;
+  toastTime = Math.max(0, toastTime - dt);
+  lavaSlowTimer = Math.max(0, lavaSlowTimer - dt);
+  invulnTimer = Math.max(0, invulnTimer - dt);
+
+  surgeTimer += dt;
+  surgeActive = (surgeTimer % SURGE_INTERVAL) < SURGE_DURATION;
+
+  // Player Movement
+  const left = leftTouches.size > 0 || keyboard.has("ArrowLeft") || keyboard.has("a");
+  const right = rightTouches.size > 0 || keyboard.has("ArrowRight") || keyboard.has("d");
+  const steer = Number(right) - Number(left);
+
+  player.vx += steer * 680 * dt;
+  player.vx *= Math.exp(-0.7 * dt);
+  player.vx = Math.max(-380, Math.min(380, player.vx));
+  player.vy += 650 * dt;
+  player.vy = Math.min(640, player.vy);
+  player.x += player.vx * dt;
+  player.y += player.vy * dt;
+
+  // Grapple Rope Constraint
+  if (rope) {
+    const prevLen = rope.length;
+    rope.length = Math.max(55, rope.length - 155 * dt);
+    const reelVel = (rope.length - prevLen) / dt;
+    const dx = player.x - rope.anchor.x;
+    const dy = player.y - rope.anchor.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    if (dist >= rope.length) {
+      const nx = dx / dist, ny = dy / dist;
+      player.x = rope.anchor.x + nx * rope.length;
+      player.y = rope.anchor.y + ny * rope.length;
+      const radVel = player.vx * nx + player.vy * ny;
+      if (radVel > reelVel) {
+        player.vx -= (radVel - reelVel) * nx;
+        player.vy -= (radVel - reelVel) * ny;
+      }
+    }
+  }
+
+  // Large World Bounds (1400px wide)
+  if (player.x < 28) { player.x = 28; player.vx = Math.abs(player.vx) * 0.4; }
+  if (player.x > WORLD_W - 28) { player.x = WORLD_W - 28; player.vx = -Math.abs(player.vx) * 0.4; }
+  if (player.y + player.r > 525) {
+    player.y = 525 - player.r;
+    player.vy = Math.min(0, player.vy);
+  }
+
+  highest = Math.min(highest, player.y);
+
+  // Smooth 2D Camera tracking both X and Y across the large map
+  const targetCamX = Math.max(0, Math.min(WORLD_W - W, player.x - W / 2));
+  const targetCamY = Math.min(0, highest - H * 0.48);
+  camX += (targetCamX - camX) * Math.min(1, dt * 8);
+  camY += (targetCamY - camY) * Math.min(1, dt * 10);
+
+  // Lava Rise
+  let baseSpeed = Math.min(85, 28 + elapsed * 0.35);
+  if (lavaSlowTimer > 0) baseSpeed *= 0.5;
+  lava -= (surgeActive ? baseSpeed * 1.35 : baseSpeed) * dt;
+
+  // Collect Orbs
+  for (const o of orbs) {
+    if (!o.taken && Math.hypot(o.x - player.x, o.y - player.y) < 25) {
+      o.taken = true;
+      runOrbs += 1;
+      save.orbs += 1;
+      persist();
+      sfx.orb();
+      burst(o.x, o.y, "#ffbe0b", 12);
+      addFloater(o.x, o.y - 10, "+1", "#ffbe0b");
+    }
+  }
+
+  // Collect Knives
+  for (const k of knifePickups) {
+    if (!k.taken && Math.hypot(k.x - player.x, k.y - player.y) < 28) {
+      k.taken = true;
+      knives = Math.min(MAX_KNIVES, knives + 2);
+      sfx.knifePickup();
+      burst(k.x, k.y, "#2ec4b6", 16);
+      addFloater(k.x, k.y - 12, "+2 KNIVES", "#2ec4b6");
+      toastText = "Picked up +2 Throwing Knives!";
+      toastTime = 1.4;
+    }
+  }
+
+  // Collect Powerups
+  for (const p of powerups) {
+    if (!p.taken && Math.hypot(p.x - player.x, p.y - player.y) < 28) {
+      p.taken = true;
+      sfx.powerup();
+      if (p.type === "rope") {
+        let count = 0;
+        for (const a of anchors) {
+          if (Math.hypot(a.x - p.x, a.y - p.y) < 350 && a.uses < a.maxUses) {
+            a.uses = a.maxUses;
+            count++;
+          }
+        }
+        addFloater(p.x, p.y - 10, "ANCHORS REFUNDED", "#2ec4b6");
+        toastText = `Restored ${Math.max(1, count)} nearby anchors!`;
+        toastTime = 1.5;
+        burst(p.x, p.y, "#2ec4b6", 20);
+      } else if (p.type === "shield") {
+        shield = 1;
+        addFloater(p.x, p.y - 10, "SHIELD UP", "#a855f7");
+        toastText = "Energy Shield active!";
+        toastTime = 1.5;
+        burst(p.x, p.y, "#a855f7", 20);
+      } else if (p.type === "time") {
+        lavaSlowTimer = 5.0;
+        addFloater(p.x, p.y - 10, "LAVA SLOWED", "#3a86ff");
+        toastText = "Lava slowed for 5s!";
+        toastTime = 1.5;
+        burst(p.x, p.y, "#3a86ff", 20);
+      }
+    }
+  }
+
+  // Update Thrown Knives & Drone Kills
+  for (const tk of thrownKnives) {
+    tk.life -= dt;
+    tk.x += tk.vx * dt;
+    tk.y += tk.vy * dt;
+    tk.rot += 24 * dt;
+
+    if (tk.x < 16 || tk.x > WORLD_W - 16) tk.life = 0;
+
+    for (const t of turrets) {
+      if (t.alive && Math.hypot(tk.x - t.x, tk.y - t.y) < 24) {
+        t.alive = false;
+        tk.life = 0;
+        runKills += 1;
+        save.totalKills += 1;
+        runOrbs += 3;
+        save.orbs += 3;
+        persist();
+
+        sfx.droneKill();
+        hitStop = 0.045; // Crisp arcade freeze-frame on kill!
+        shake(0.22, 9);
+        burst(t.x, t.y, "#ff6b35", 28);
+        burst(t.x, t.y, "#ffbe0b", 16);
+        addFloater(t.x, t.y - 14, "DRONE DESTROYED +3●", "#ffbe0b");
+        break;
+      }
+    }
+  }
+  thrownKnives = thrownKnives.filter(tk => tk.life > 0);
+
+  // Wall Flamethrowers
+  for (const f of flamers) {
+    f.timer = (f.timer + dt) % f.cycle;
+    const blasting = f.timer >= 3.0;
+    if (blasting && Math.abs(f.y - camY - H * 0.5) < H) {
+      if (Math.random() < 0.35) {
+        const fx = f.side === "left" ? rand(18, 18 + f.length) : rand(WORLD_W - 18 - f.length, WORLD_W - 18);
+        particles.push({
+          x: fx, y: f.y + rand(-6, 6),
+          vx: (f.side === "left" ? 1 : -1) * rand(50, 120),
+          vy: rand(-30, 10),
+          life: 0.24, color: Math.random() < 0.5 ? "#ff6b35" : "#ffbe0b"
+        });
+      }
+      const xMin = f.side === "left" ? 16 : WORLD_W - 16 - f.length;
+      const xMax = f.side === "left" ? 16 + f.length : WORLD_W - 16;
+      if (player.x + player.r > xMin && player.x - player.r < xMax &&
+          Math.abs(player.y - f.y) < player.r + 10) {
+        const push = f.side === "left" ? 280 : -280;
+        if (damagePlayer("Roasted by a wall flamethrower!", push, -350)) return;
+        f.timer = 0;
+      }
+    }
+  }
+
+  // Patrol Drones
+  for (const t of turrets) {
+    if (!t.alive) continue;
+    t.x += t.vx * dt;
+    if (t.x < t.minX) { t.x = t.minX; t.vx = Math.abs(t.vx); }
+    if (t.x > t.maxX) { t.x = t.maxX; t.vx = -Math.abs(t.vx); }
+
+    if (Math.hypot(t.x - player.x, t.y - player.y) < 580) {
+      t.shootTimer -= dt;
+      if (t.shootTimer <= 0) {
+        t.shootTimer = t.shootInterval;
+        const dx = player.x - t.x;
+        const dy = player.y - t.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        bullets.push({
+          x: t.x, y: t.y,
+          vx: (dx / dist) * 235,
+          vy: (dy / dist) * 235,
+          life: 3.2
+        });
+      }
+    }
+
+    if (Math.hypot(t.x - player.x, t.y - player.y) < player.r + 15) {
+      t.alive = false;
+      burst(t.x, t.y, "#ef476f", 20);
+      if (damagePlayer("Collided with a patrol drone!", -player.vx * 0.7, -340)) return;
+    }
+  }
+
+  // Plasma Bolts
+  for (const b of bullets) {
+    b.life -= dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    if (b.x < 16 || b.x > WORLD_W - 16) b.life = 0;
+
+    if (b.life > 0 && Math.hypot(b.x - player.x, b.y - player.y) < player.r + 5) {
+      b.life = 0;
+      if (damagePlayer("Shot down by a drone!", b.vx * 0.5, -280)) return;
+    }
+  }
+  bullets = bullets.filter(b => b.life > 0);
+
+  // Lava & Fall Checks
+  if (player.y + player.r >= lava) {
+    if (shield > 0) {
+      shield = 0;
+      lava -= 170;
+      player.vy = -500;
+      invulnTimer = 1.0;
+      shake(0.25, 9);
+      sfx.hurt();
+      burst(player.x, player.y, "#a855f7", 24);
+      toastText = "Shield saved you from the lava!";
+      toastTime = 1.8;
+    } else if (lives > 1) {
+      lives -= 1;
+      rope = null;
+      lava -= 160;
+      player.vy = -500;
+      invulnTimer = 1.5;
+      shake(0.3, 11);
+      sfx.hurt();
+      burst(player.x, player.y, "#ef476f", 24);
+      toastText = `Burned! ${lives} ${lives === 1 ? "heart" : "hearts"} remaining!`;
+      toastTime = 1.8;
+    } else {
+      lives = 0;
+      endRun(false, "Swallowed by the rising lava!");
+      return;
+    }
+  }
+
+  if (player.y - camY > H + 120) {
+    lives = 0;
+    endRun(false, "Fell out of the shaft!");
+    return;
+  }
+
+  if (player.y <= FINISH_Y) {
+    endRun(true, "");
+  }
+}
+
+/* --- RENDERING --- */
+function circle(x, y, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawMinimap() {
+  if (state !== "playing") return;
+  const mw = 84, mh = 110;
+  const mx = W - mw - 12;
+  const my = 60;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(19, 22, 31, 0.82)";
+  ctx.strokeStyle = "#323b4f";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(mx, my, mw, mh, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  const spanY = 1400; // Radar vertical range around player
+  const toRadarX = wx => mx + 6 + (wx / WORLD_W) * (mw - 12);
+  const toRadarY = wy => my + mh * 0.55 + ((wy - player.y) / spanY) * mh;
+
+  // Radar Anchors
+  ctx.fillStyle = "#64748b";
+  for (const a of anchors) {
+    if (a.uses <= 0) continue;
+    const ry = toRadarY(a.y);
+    if (ry > my + 4 && ry < my + mh - 4) {
+      ctx.fillRect(toRadarX(a.x) - 1, ry - 1, 2, 2);
+    }
+  }
+
+  // Radar Knives
+  ctx.fillStyle = "#2ec4b6";
+  for (const k of knifePickups) {
+    if (k.taken) continue;
+    const ry = toRadarY(k.y);
+    if (ry > my + 4 && ry < my + mh - 4) {
+      circle(toRadarX(k.x), ry, 2.2, "#2ec4b6");
+    }
+  }
+
+  // Radar Drones
+  for (const t of turrets) {
+    if (!t.alive) continue;
+    const ry = toRadarY(t.y);
+    if (ry > my + 4 && ry < my + mh - 4) {
+      circle(toRadarX(t.x), ry, 2.5, "#ef476f");
+    }
+  }
+
+  // Radar Player
+  circle(toRadarX(player.x), toRadarY(player.y), 3.2, "#ffbe0b");
+  ctx.restore();
+}
+
+function draw() {
+  ctx.save();
+  if (shakeTime > 0) {
+    ctx.translate(rand(-shakeMag, shakeMag), rand(-shakeMag, shakeMag));
+  }
+
+  // Warm industrial slate background
+  ctx.fillStyle = "#13161f";
+  ctx.fillRect(-20, -20, W + 40, H + 40);
+
+  // Parallax background girders
+  ctx.save();
+  ctx.translate(-camX * 0.5, 0);
+  ctx.fillStyle = "#181c28";
+  for (let gx = 80; gx < WORLD_W; gx += 260) {
+    ctx.fillRect(gx, 0, 26, H);
+  }
+  const beamStep = 140;
+  const beamOff = ((-camY * 0.5) % beamStep + beamStep) % beamStep;
+  for (let by = beamOff; by < H; by += beamStep) {
+    ctx.fillRect(0, by, WORLD_W, 14);
+  }
+  ctx.restore();
+
+  // World Space Transform
+  ctx.save();
+  ctx.translate(-camX, -camY);
+
+  // Outer Shaft Walls (at x=0 and x=WORLD_W)
+  ctx.fillStyle = "#262d3d";
+  ctx.fillRect(0, camY - 50, 16, H + 100);
+  ctx.fillRect(WORLD_W - 16, camY - 50, 16, H + 100);
+
+  if (player) {
+    const skin = getSkin();
+    const selected = rope ? null : candidateAnchor();
+
+    // Base Platform
+    ctx.fillStyle = "#262d3d";
+    ctx.fillRect(16, 525, WORLD_W - 32, 24);
+    ctx.fillStyle = "#ff6b35";
+    ctx.fillRect(16, 525, WORLD_W - 32, 4);
+
+    // Summit Finish Gate
+    if (FINISH_Y > camY - 120 && FINISH_Y < camY + H + 120) {
+      ctx.fillStyle = "rgba(46, 196, 182, 0.16)";
+      ctx.fillRect(16, FINISH_Y - 40, WORLD_W - 32, 40);
+      ctx.fillStyle = "#2ec4b6";
+      ctx.fillRect(16, FINISH_Y, WORLD_W - 32, 6);
+      ctx.font = "900 22px system-ui";
+      ctx.textAlign = "center";
+      ctx.fillText("▲ SUMMIT EXIT ▲", WORLD_W / 2, FINISH_Y - 14);
+    }
+
+    // Anchors
+    for (const a of anchors) {
+      if (a.y < camY - 40 || a.y > camY + H + 40) continue;
+      const dead = a.uses <= 0;
+      const active = a === selected || (rope && rope.anchor === a);
+
+      // Anchor backing plate
+      circle(a.x, a.y, active ? 13 : 10, "#1c212e");
+      circle(a.x, a.y, active ? 9 : 6, dead ? "#323b4f" : active ? skin.rope : "#8d99ae");
+
+      if (!dead) {
+        const pips = Math.min(a.uses, 5);
+        for (let i = 0; i < pips; i++) {
+          ctx.fillStyle = active ? "#fff" : "#8d99ae";
+          circle(a.x - (pips - 1) * 4 + i * 8, a.y + 18, 2, ctx.fillStyle);
+        }
+      }
+      if (active) {
+        ctx.strokeStyle = skin.rope;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(a.x, a.y, 18, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // Target Lock Reticle Line
+    if (selected && state === "playing") {
+      ctx.save();
+      ctx.setLineDash([6, 6]);
+      ctx.strokeStyle = skin.rope;
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.5;
+      ctx.beginPath();
+      ctx.moveTo(player.x, player.y);
+      ctx.lineTo(selected.x, selected.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Orbs
+    for (const o of orbs) {
+      if (o.taken || o.y < camY - 30 || o.y > camY + H + 30) continue;
+      circle(o.x, o.y, 8, "#ffbe0b");
+      circle(o.x - 2.5, o.y - 2.5, 2.5, "#fff3b0");
+    }
+
+    // Collectible Knives on Map
+    for (const k of knifePickups) {
+      if (k.taken || k.y < camY - 40 || k.y > camY + H + 40) continue;
+      const bob = Math.sin(elapsed * 5 + k.x) * 4;
+      ctx.save();
+      ctx.translate(k.x, k.y + bob);
+      ctx.rotate(-Math.PI / 4);
+      // Blade
+      ctx.fillStyle = "#e2e8f0";
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.lineTo(5, 2);
+      ctx.lineTo(-5, 2);
+      ctx.closePath();
+      ctx.fill();
+      // Guard & Handle
+      ctx.fillStyle = "#2ec4b6";
+      ctx.fillRect(-7, 2, 14, 3);
+      ctx.fillStyle = "#ff6b35";
+      ctx.fillRect(-2.5, 5, 5, 8);
+      ctx.restore();
+    }
+
+    // Powerups
+    for (const p of powerups) {
+      if (p.taken || p.y < camY - 40 || p.y > camY + H + 40) continue;
+      const col = p.type === "rope" ? "#2ec4b6" : p.type === "shield" ? "#a855f7" : "#3a86ff";
+      circle(p.x, p.y, 13, col);
+      circle(p.x, p.y, 8, "#13161f");
+      ctx.fillStyle = col;
+      ctx.font = "900 11px system-ui";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(p.type === "rope" ? "R" : p.type === "shield" ? "S" : "T", p.x, p.y + 0.5);
+    }
+
+    // Wall Flamethrowers
+    for (const f of flamers) {
+      if (f.y < camY - 50 || f.y > camY + H + 50) continue;
+      const isLeft = f.side === "left";
+      const baseX = isLeft ? 16 : WORLD_W - 16;
+      const dir = isLeft ? 1 : -1;
+      const warn = f.timer >= 2.2 && f.timer < 3.0;
+      const blast = f.timer >= 3.0;
+
+      ctx.fillStyle = "#323b4f";
+      ctx.fillRect(isLeft ? 12 : WORLD_W - 28, f.y - 11, 16, 22);
+      ctx.fillStyle = blast ? "#ef476f" : warn ? "#ffbe0b" : "#8d99ae";
+      ctx.fillRect(isLeft ? 24 : WORLD_W - 28, f.y - 7, 4, 14);
+
+      if (warn) {
+        ctx.save();
+        ctx.strokeStyle = "#ffbe0b";
+        ctx.setLineDash([8, 8]);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(baseX, f.y);
+        ctx.lineTo(baseX + dir * f.length, f.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (blast) {
+        const grad = ctx.createLinearGradient(baseX, f.y, baseX + dir * f.length, f.y);
+        grad.addColorStop(0, "#fff3b0");
+        grad.addColorStop(0.4, "#ff6b35");
+        grad.addColorStop(1, "rgba(239, 71, 111, 0)");
+        ctx.fillStyle = grad;
+        const wob = Math.sin(elapsed * 45 + f.y) * 3;
+        ctx.beginPath();
+        ctx.moveTo(baseX, f.y - 8);
+        ctx.lineTo(baseX + dir * f.length, f.y - 14 + wob);
+        ctx.lineTo(baseX + dir * (f.length + 14), f.y);
+        ctx.lineTo(baseX + dir * f.length, f.y + 14 - wob);
+        ctx.lineTo(baseX, f.y + 8);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Patrol Drones
+    for (const t of turrets) {
+      if (!t.alive || t.y < camY - 50 || t.y > camY + H + 50) continue;
+      ctx.save();
+      ctx.translate(t.x, t.y);
+      ctx.fillStyle = "#475569";
+      ctx.fillRect(-20, -4, 40, 8);
+      circle(0, 0, 12, "#1c212e");
+      ctx.strokeStyle = "#ef476f";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      circle(0, 0, 5, t.shootTimer < 0.4 ? "#ffbe0b" : "#ef476f");
+      ctx.restore();
+    }
+
+    // Thrown Knives in Flight
+    for (const tk of thrownKnives) {
+      ctx.save();
+      ctx.translate(tk.x, tk.y);
+      ctx.rotate(tk.rot);
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.moveTo(0, -13);
+      ctx.lineTo(4.5, 3);
+      ctx.lineTo(-4.5, 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#2ec4b6";
+      ctx.fillRect(-6, 3, 12, 3);
+      ctx.restore();
+    }
+
+    // Enemy Plasma Bolts
+    for (const b of bullets) {
+      circle(b.x, b.y, 5.5, "#ef476f");
+      circle(b.x, b.y, 2.5, "#fff");
+    }
+
+    // Grapple Line
+    if (rope) {
+      ctx.strokeStyle = skin.rope;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(player.x, player.y);
+      ctx.lineTo(rope.anchor.x, rope.anchor.y);
+      ctx.stroke();
+    }
+
+    // Particles
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life / 0.5);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - 2.5, p.y - 2.5, 5, 5);
+    }
+    ctx.globalAlpha = 1;
+
+    // Player Box
+    if (state !== "over") {
+      const vis = invulnTimer <= 0 || Math.floor(invulnTimer * 16) % 2 === 0;
+      if (vis) {
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        ctx.rotate(player.vx / 950);
+        ctx.fillStyle = skin.body;
+        ctx.beginPath();
+        ctx.roundRect(-13, -14, 26, 28, 5);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(0,0,0,0.35)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = skin.band;
+        ctx.fillRect(-9, -7, 18, 7);
+        ctx.fillStyle = skin.eye;
+        ctx.fillRect(-6, -5, 12, 3);
+        ctx.restore();
+      }
+
+      if (shield > 0) {
+        ctx.strokeStyle = "#a855f7";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, 22, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // Floating Score Text
+    ctx.font = "900 13px system-ui";
+    ctx.textAlign = "center";
+    for (const f of floaters) {
+      ctx.globalAlpha = Math.max(0, f.life / 0.9);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y);
+    }
+    ctx.globalAlpha = 1;
+
+    // Rising Lava
+    if (lava < camY + H) {
+      const top = Math.max(camY - 20, lava);
+      ctx.fillStyle = surgeActive ? "#ef476f" : "#d9381e";
+      ctx.fillRect(0, top, WORLD_W, camY + H - top + 20);
+      ctx.fillStyle = "#ffbe0b";
+      ctx.beginPath();
+      ctx.moveTo(0, top + 14);
+      for (let x = 0; x <= WORLD_W; x += 16) {
+        ctx.lineTo(x, lava + Math.sin(x * 0.03 + elapsed * 5) * 6);
+      }
+      ctx.lineTo(WORLD_W, top + 24);
+      ctx.lineTo(0, top + 24);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  ctx.restore(); // End world space
+  drawMinimap();
+  ctx.restore(); // End shake
+}
+
+/* --- INPUTS --- */
+function bindDir(el, set) {
+  el.addEventListener("pointerdown", e => {
+    if (state !== "playing") return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+    set.add(e.pointerId);
+    el.classList.add("pressed");
+    el.setPointerCapture(e.pointerId);
+  });
+  const rel = e => {
+    set.delete(e.pointerId);
+    if (set.size === 0) el.classList.remove("pressed");
+  };
+  el.addEventListener("pointerup", rel);
+  el.addEventListener("pointercancel", rel);
+  el.addEventListener("lostpointercapture", rel);
+  el.addEventListener("contextmenu", e => e.preventDefault());
+}
+
+bindDir($("leftBtn"), leftTouches);
+bindDir($("rightBtn"), rightTouches);
+
+$("hookBtn").addEventListener("pointerdown", e => {
+  e.preventDefault();
+  toggleHook();
+});
+
+$("throwBtn").addEventListener("pointerdown", e => {
+  e.preventDefault();
+  throwKnife();
+});
+
+canvas.addEventListener("pointerdown", e => {
+  if (e.button === 2) { e.preventDefault(); throwKnife(); return; }
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  e.preventDefault();
+  toggleHook();
+});
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+
+window.addEventListener("keydown", e => {
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (["ArrowLeft", "ArrowRight", "a", "d"].includes(k)) {
+    e.preventDefault();
+    if (state === "playing") keyboard.add(k);
+  }
+  if (e.code === "Space") { e.preventDefault(); if (!e.repeat) toggleHook(); }
+  if ((k === "e" || k === "f" || e.code === "Enter") && !e.repeat) {
+    if (state === "playing") { e.preventDefault(); throwKnife(); }
+  }
+  if (e.code === "KeyP" && !e.repeat) togglePause();
+});
+
+window.addEventListener("keyup", e => {
+  keyboard.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+});
+
+window.addEventListener("blur", () => { clearInput(); if (state === "playing") togglePause(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden && state === "playing") togglePause(); });
+
+$("pauseBtn").onclick = togglePause;
+
+showMainScreen(
+  "VERTICAL ARCADE",
+  "BLADE TOWER",
+  "Explore a <b>massive 2D shaft</b>, pick up <b>throwing knives</b> to destroy patrol drones, and climb to the top of the Rank Board!",
+  "PLAY NOW",
+  startGame,
+  true
+);
+
+resize();
+let prev = performance.now();
+function loop(now) {
+  const frameDt = Math.min((now - prev) / 1000, 0.05);
+  prev = now;
+  const steps = Math.max(1, Math.ceil(frameDt / 0.008));
+  const dt = frameDt / steps;
+  for (let i = 0; i < steps; i++) update(dt);
+  updateHud();
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
